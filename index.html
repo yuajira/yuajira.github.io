@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>モンスト反射ガイド Ver.0.4</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#1c293b;--line:#34445b;--accent:#55d6be;--text:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif}
+main{max-width:920px;margin:auto;padding:16px 13px 30px}h1{font-size:22px;margin:4px 0 6px}.sub{color:#b7c4d5;font-size:13px;margin:0 0 14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px;margin:11px 0}
+label{font-size:14px;font-weight:650;display:block;margin-bottom:7px}input,button{font:inherit}
+input[type=file]{width:100%;font-size:14px;color:#dce5f0}input[type=range]{width:100%;accent-color:var(--accent)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>div{flex:1;min-width:135px}
+button{border:0;border-radius:10px;padding:10px 12px;background:var(--accent);color:#09211e;font-weight:700;cursor:pointer}
+button.secondary{background:#34445b;color:#fff}button.active{outline:2px solid #fff;background:#1a8f83;color:white}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#stage{background:#080d15;border-radius:12px;overflow:hidden;touch-action:none;min-height:170px;display:flex;align-items:center;justify-content:center}
+canvas{display:block;width:100%;height:auto;touch-action:none}#placeholder{color:#aebbd0;text-align:center;padding:35px 15px;font-size:14px;line-height:1.7}
+.note{font-size:12px;line-height:1.65;color:#b7c4d5}.status{font-size:13px;color:var(--accent);min-height:20px;margin-top:8px}
+.tools{display:flex;gap:7px;flex-wrap:wrap}.tools button{flex:1;min-width:115px}
+.pill{display:inline-block;padding:3px 7px;border-radius:7px;background:#30435b;color:#dbe7f5;font-size:11px}
+.small{font-size:12px;color:#b7c4d5;margin:5px 0 0}.stat{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#d6e2f1;margin-top:7px}.stat span{background:#26374d;padding:5px 8px;border-radius:7px}
+</style>
+</head>
+<body>
+<main>
+<h1>モンスト反射ガイド</h1>
+<p class="sub">スクリーンショットに障害物を配置し、壁・障害物での反射ルートを簡易予測します。</p>
+<section class="panel">
+<label for="photo">① スクリーンショットを読み込む</label>
+<input id="photo" type="file" accept="image/*">
+<p class="small">画像はこのブラウザ内で処理します。サーバーにはアップロードしません。</p>
+</section>
+<section class="panel">
+<label>② 操作モード</label>
+<div class="tools">
+<button id="aimBtn" class="active" type="button">🎯 弾く方向</button>
+<button id="circleBtn" class="secondary" type="button">● 円形障害物</button>
+<button id="rectBtn" class="secondary" type="button">▰ 四角障害物</button>
+<button id="selectBtn" class="secondary" type="button">✥ 移動・選択</button>
+</div>
+<p class="note">円形・四角形モードで画像をタップして配置します。「移動・選択」で障害物をタップして選択し、ドラッグで移動できます。選択中の障害物はサイズ調整スライダーでも変更できます。</p>
+<div class="row">
+<div><label for="size">障害物サイズ：<span id="sizeValue">画像幅の12%</span></label><input id="size" type="range" min="1" max="20" value="12"></div>
+<div><label for="bounces">反射回数：<span id="bounceValue">5</span>回</label><input id="bounces" type="range" min="0" max="20" value="5"></div>
+</div>
+<div class="row"><div><label>キャラ半径：<span id="rv">5</span>%</label><input id="radius" type="range" min="0" max="8" step="0.1" value="5"></div><div><label>上壁（画像高さ%）</label><input id="topwall" type="range" min="0" max="45" step="0.1" value="17.2"><label>下壁（画像高さ%）</label><input id="bottomwall" type="range" min="50" max="100" step="0.1" value="69"></div></div><label><input id="showBounds" type="checkbox" checked> 当たり判定を表示</label> <label><input id="reverse" type="checkbox"> 引っ張る方向と逆に発射</label><div class="tools" style="margin-top:10px">
+<button id="deleteBtn" class="secondary" type="button">選択した障害物を削除</button>
+<button id="clearObsBtn" class="secondary" type="button">障害物を全消去</button>
+<button id="clearLineBtn" class="secondary" type="button">予測線を消去</button>
+</div>
+<div class="stat" aria-live="polite"><span id="selectedInfo">選択中：なし</span><span id="hitInfo">予測反射：未計算</span></div>
+</section>
+<section class="panel">
+<div id="stage"><div id="placeholder">スクリーンショットを選択してください<br>画像上に障害物を配置してから弾く方向を指定できます</div><canvas id="canvas" hidden></canvas></div>
+<div class="status" id="status" aria-live="polite">画像を読み込むと操作できます。</div>
+</section>
+<p class="note"><span class="pill">試作 Ver.0.4</span> 障害物は手動登録です。キャラ半径5%と上下壁位置は提供画像からの暫定値です。角は円弧と仮定しています。敵の正確な形状、ギミック、減速、重複障害物の内部からの発射は未対応です。実際のゲーム軌道との一致は保証されません。</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const file=$('photo'),canvas=$('canvas'),ctx=canvas.getContext('2d'),placeholder=$('placeholder'),status=$('status');
+const bounce=$('bounces'),size=$('size');
+let img=null,mode='aim',shotStart=null,shotEnd=null,dragging=false,obstacles=[],selected=-1,dragOffset={x:0,y:0},lastTrace=null;
+function setMode(m){mode=m;[['aim','aimBtn'],['circle','circleBtn'],['rect','rectBtn'],['select','selectBtn']].forEach(([v,id])=>$(id).className=v===m?'active':'secondary');
+ const messages={aim:'弾く方向モード：キャラクター位置から、進ませたい方向へドラッグしてください。',circle:'円形障害物モード：画像をタップして配置してください。',rect:'四角障害物モード：画像をタップして配置してください。',select:'移動・選択モード：障害物をタップして選択し、ドラッグで移動してください。'};status.textContent=messages[m];}
+$('aimBtn').onclick=()=>setMode('aim');$('circleBtn').onclick=()=>setMode('circle');$('rectBtn').onclick=()=>setMode('rect');$('selectBtn').onclick=()=>setMode('select');
+function baseRadius(){return Math.max(7,canvas.width*Number(size.value)/200)}
+function updateSizeLabel(){ $('sizeValue').textContent='画像幅の'+size.value+'%'; }
+size.addEventListener('input',()=>{updateSizeLabel();if(selected>=0){resizeObstacle(obstacles[selected],baseRadius());}draw()});
+bounce.addEventListener('input',()=>{$('bounceValue').textContent=bounce.value;draw()});
+function resizeObstacle(o,r){if(o.type==='circle')o.r=r;else{o.w=r*2;o.h=r*2;}}
+file.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{img=im;canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;canvas.hidden=false;placeholder.hidden=true;shotStart=shotEnd=null;obstacles=[];selected=-1;lastTrace=null;updateSelectionInfo();draw();status.textContent='画像を読み込みました。障害物を配置するか、弾く方向を指定してください。';URL.revokeObjectURL(url)};im.onerror=()=>{status.textContent='画像を読み込めませんでした。別の画像をお試しください。';URL.revokeObjectURL(url)};im.src=url;});
+function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height};}
+function hitObstacle(p,o){if(o.type==='circle')return Math.hypot(p.x-o.x,p.y-o.y)<=o.r+Math.max(10,canvas.width*.008);return p.x>=o.x-o.w/2-10&&p.x<=o.x+o.w/2+10&&p.y>=o.y-o.h/2-10&&p.y<=o.y+o.h/2+10;}
+function updateSelectionInfo(){$('selectedInfo').textContent=selected>=0?'選択中：'+(obstacles[selected].type==='circle'?'円形':'四角形')+'障害物 '+(selected+1):'選択中：なし';}
+function pointerDown(e){if(!img)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);const p=point(e);
+ if(mode==='circle'||mode==='rect'){const r=baseRadius();const o=mode==='circle'?{type:'circle',x:p.x,y:p.y,r}:{type:'rect',x:p.x,y:p.y,w:r*2,h:r*2};obstacles.push(o);selected=obstacles.length-1;updateSelectionInfo();draw();status.textContent='障害物を配置しました。必要ならサイズ調整や移動ができます。';return;}
+ if(mode==='select'){selected=-1;for(let i=obstacles.length-1;i>=0;i--){if(hitObstacle(p,obstacles[i])){selected=i;break;}}if(selected>=0){const o=obstacles[selected];dragOffset={x:p.x-o.x,y:p.y-o.y};dragging=true;status.textContent='障害物を移動中です。';}else status.textContent='障害物が見つかりません。障害物をタップしてください。';updateSelectionInfo();draw();return;}
+ shotStart=p;shotEnd=p;lastTrace=null;dragging=true;draw();}
+function pointerMove(e){if(!dragging)return;e.preventDefault();const p=point(e);if(mode==='select'&&selected>=0){const o=obstacles[selected];o.x=p.x-dragOffset.x;o.y=p.y-dragOffset.y;}else if(mode==='aim'){shotEnd=p;}draw();}
+function pointerUp(e){if(!dragging)return;dragging=false;if(mode==='aim'){shotEnd=point(e);lastTrace=tracePath();draw();const n=lastTrace?lastTrace.reflections:0;status.textContent='予測線を表示しました。簡易モデル上の反射回数：'+n+'回。';}else{draw();status.textContent='障害物の位置を更新しました。';}}
+canvas.addEventListener('pointerdown',pointerDown);canvas.addEventListener('pointermove',pointerMove);canvas.addEventListener('pointerup',pointerUp);canvas.addEventListener('pointercancel',pointerUp);
+$('deleteBtn').onclick=()=>{if(selected>=0){obstacles.splice(selected,1);selected=-1;updateSelectionInfo();lastTrace=tracePath();draw();status.textContent='選択した障害物を削除しました。';}else status.textContent='先に「移動・選択」で障害物を選択してください。';};
+$('clearObsBtn').onclick=()=>{obstacles=[];selected=-1;updateSelectionInfo();lastTrace=tracePath();draw();status.textContent='障害物をすべて削除しました。';};
+$('clearLineBtn').onclick=()=>{shotStart=shotEnd=null;lastTrace=null;$('hitInfo').textContent='予測反射：未計算';draw();status.textContent='予測線を消去しました。';};
+function normalize(x,y){const l=Math.hypot(x,y)||1;return{x:x/l,y:y/l};}
+function rayRect(x,y,vx,vy,o){
+ const minX=o.x-o.w/2,maxX=o.x+o.w/2,minY=o.y-o.h/2,maxY=o.y+o.h/2,eps=1e-8;
+ let nearX=-Infinity,farX=Infinity,nearY=-Infinity,farY=Infinity;
+ if(Math.abs(vx)<eps){if(x<minX||x>maxX)return null;}else{const a=(minX-x)/vx,b=(maxX-x)/vx;nearX=Math.min(a,b);farX=Math.max(a,b);}
+ if(Math.abs(vy)<eps){if(y<minY||y>maxY)return null;}else{const a=(minY-y)/vy,b=(maxY-y)/vy;nearY=Math.min(a,b);farY=Math.max(a,b);}
+ const tNear=Math.max(nearX,nearY),tFar=Math.min(farX,farY);if(tFar<1e-5||tNear>tFar)return null;
+ let t,nx=0,ny=0;const tol=1e-7*Math.max(1,Math.abs(tFar));
+ if(tNear>1e-5){t=tNear;if(Math.abs(nearX-tNear)<=tol)nx=vx>0?-1:1;if(Math.abs(nearY-tNear)<=tol)ny=vy>0?-1:1;}
+ else{t=tFar;if(Math.abs(farX-tFar)<=tol)nx=vx>0?1:-1;if(Math.abs(farY-tFar)<=tol)ny=vy>0?1:-1;}
+ const n=normalize(nx,ny);return{t,n};
+}
+function rayCircle(x,y,vx,vy,o){const dx=x-o.x,dy=y-o.y,b=dx*vx+dy*vy,c=dx*dx+dy*dy-o.r*o.r,disc=b*b-c;if(disc<0)return null;const root=Math.sqrt(Math.max(0,disc)),t1=-b-root,t2=-b+root;let t=t1>1e-5?t1:t2>1e-5?t2:Infinity;if(!Number.isFinite(t))return null;const hx=x+vx*t,hy=y+vy*t;return{t,n:normalize(hx-o.x,hy-o.y)};}
+function radius(){return canvas.width*Number($('radius').value)/100;}
+function walls(){const r=radius();return {l:r,r:canvas.width-r,t:canvas.height*Number($('topwall').value)/100+r,b:canvas.height*Number($('bottomwall').value)/100-r};}
+for(const id of ['radius','topwall','bottomwall','showBounds','reverse']) $(id).addEventListener('input',()=>{$('rv').textContent=$('radius').value;draw()});
+function roundedHit(x,y,vx,vy,o,r){const l=o.x-o.w/2,h=o.x+o.w/2,t=o.y-o.h/2,b=o.y+o.h/2, hits=[];
+ function face(q,n,lo,hi,other){if(q>1e-5&&other>=lo-1e-6&&other<=hi+1e-6)hits.push({t:q,n});}
+ if(vx>0){let q=(l-r-x)/vx;face(q,{x:-1,y:0},t,b,y+vy*q);} if(vx<0){let q=(h+r-x)/vx;face(q,{x:1,y:0},t,b,y+vy*q);}
+ if(vy>0){let q=(t-r-y)/vy;face(q,{x:0,y:-1},l,h,x+vx*q);} if(vy<0){let q=(b+r-y)/vy;face(q,{x:0,y:1},l,h,x+vx*q);}
+ if(r>0)for(const [cx,cy,sx,sy] of [[l,t,-1,-1],[h,t,1,-1],[l,b,-1,1],[h,b,1,1]]){const k=rayCircle(x,y,vx,vy,{x:cx,y:cy,r});if(k&&sx*(x+vx*k.t-cx)>=-1e-6&&sy*(y+vy*k.t-cy)>=-1e-6&&vx*k.n.x+vy*k.n.y<0)hits.push(k);}
+ return hits.sort((a,b)=>a.t-b.t)[0];}
+function firstHit(x,y,vx,vy){const c=[],w=walls(),r=radius();if(vx>0)c.push({t:(w.r-x)/vx,n:{x:-1,y:0}});if(vx<0)c.push({t:(w.l-x)/vx,n:{x:1,y:0}});if(vy>0)c.push({t:(w.b-y)/vy,n:{x:0,y:-1}});if(vy<0)c.push({t:(w.t-y)/vy,n:{x:0,y:1}});for(const o of obstacles){const h=o.type==='circle'?rayCircle(x,y,vx,vy,{...o,r:o.r+r}):roundedHit(x,y,vx,vy,o,r);if(h&&vx*h.n.x+vy*h.n.y<0)c.push(h);}return c.filter(h=>h.t>1e-5&&Number.isFinite(h.t)).sort((a,b)=>a.t-b.t)[0];}
+function tracePath(){if(!img||!shotStart||!shotEnd)return null;const dx=shotEnd.x-shotStart.x,dy=shotEnd.y-shotStart.y;if(Math.hypot(dx,dy)<3)return null;let x=shotStart.x,y=shotStart.y,v=normalize(dx,dy);if($('reverse').checked){v.x=-v.x;v.y=-v.y;}const w=walls();if(x<w.l||x>w.r||y<w.t||y>w.b)return null;const points=[{x,y}],maxReflections=Number(bounce.value),epsilon=Math.max(.02,canvas.width*1e-5);let reflections=0,guard=0;
+ while(guard<maxReflections+2){const h=firstHit(x,y,v.x,v.y);if(!h)break;x+=v.x*h.t;y+=v.y*h.t;points.push({x,y});guard++;if(reflections>=maxReflections)break;const d=v.x*h.n.x+v.y*h.n.y;v=normalize(v.x-2*d*h.n.x,v.y-2*d*h.n.y);x+=v.x*epsilon;y+=v.y*epsilon;reflections++;}
+ return{points,reflections};}
+function draw(){if(!img)return;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0);if($('showBounds').checked){const w=walls(),r=radius();ctx.save();ctx.strokeStyle='#ffda65';ctx.lineWidth=canvas.width/350;ctx.setLineDash([8,6]);ctx.strokeRect(w.l,w.t,w.r-w.l,w.b-w.t);for(const o of obstacles){ctx.beginPath();if(o.type==='circle')ctx.arc(o.x,o.y,o.r+r,0,Math.PI*2);else {const x=o.x-o.w/2-r,y=o.y-o.h/2-r,ww=o.w+2*r,hh=o.h+2*r;if(ctx.roundRect)ctx.roundRect(x,y,ww,hh,r);else ctx.rect(x,y,ww,hh);}ctx.stroke();}ctx.restore();}
+ obstacles.forEach((o,i)=>{ctx.save();ctx.lineWidth=Math.max(3,canvas.width/450);ctx.strokeStyle=i===selected?'#ffe36e':'#ff8b72';ctx.fillStyle=i===selected?'rgba(255,227,110,.20)':'rgba(255,139,114,.16)';ctx.beginPath();if(o.type==='circle')ctx.arc(o.x,o.y,o.r,0,Math.PI*2);else ctx.rect(o.x-o.w/2,o.y-o.h/2,o.w,o.h);ctx.fill();ctx.stroke();ctx.restore();});
+ if(!shotStart||!shotEnd){return;}const dx=shotEnd.x-shotStart.x,dy=shotEnd.y-shotStart.y;if(Math.hypot(dx,dy)<3){dot(shotStart,'#ffdf59');return;}
+ const result=tracePath();if(result){ctx.save();ctx.strokeStyle='#42f5ce';ctx.lineWidth=Math.max(3,canvas.width/500);ctx.setLineDash([canvas.width/160,canvas.width/240]);ctx.beginPath();ctx.moveTo(result.points[0].x,result.points[0].y);for(let i=1;i<result.points.length;i++)ctx.lineTo(result.points[i].x,result.points[i].y);ctx.stroke();ctx.setLineDash([]);ctx.restore();$('hitInfo').textContent='予測反射：'+result.reflections+'回';lastTrace=result;}
+ ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(2,canvas.width/650);ctx.beginPath();ctx.moveTo(shotStart.x,shotStart.y);ctx.lineTo(shotEnd.x,shotEnd.y);ctx.stroke();dot(shotStart,'#ffdf59');dot(shotEnd,'#fff');ctx.restore();}
+function dot(p,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(5,canvas.width/110),0,Math.PI*2);ctx.fill();}
+updateSizeLabel();updateSelectionInfo();
+</script>
+</body>
+</html>
